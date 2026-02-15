@@ -41,10 +41,6 @@ public:
 	void read_uuid(Partition& partition);
 	bool write_uuid(const Partition& partition, OperationDetail& operationdetail);
 	bool check_repair(const Partition& partition, OperationDetail& operationdetail);
-
-private:
-	Glib::ustring serial_to_blkid_uuid(const Glib::ustring& serial);
-	Glib::ustring random_serial();
 };
 
 

@@ -55,6 +55,32 @@ Glib::ustring remove_exfatprogs_version_string(const Glib::ustring& str)
 }
 
 
+// Reformat exfat printed serial into the same format which blkid reports and GParted
+// displays to users.  Returns "" if source is not correctly formatted.
+// E.g. "0x772ffe5d" -> "772F-FE5D" or "0x0" -> "0000-0000"
+Glib::ustring serial_to_blkid_uuid(const Glib::ustring& serial)
+{
+	Glib::ustring verified_serial = Utils::regexp_label(serial, "^(0x[[:xdigit:]][[:xdigit:]]*)$");
+	if (verified_serial.empty())
+		return verified_serial;
+
+	// verified_serial is formatted with leading "0x" and 1 or more hex digits.
+	Glib::ustring temp = Glib::ustring(8, '0') + verified_serial.substr(2);
+	Glib::ustring::size_type len = temp.length();
+	Glib::ustring canonical_uuid = temp.substr(len - 8, 4).uppercase() + "-" +
+	                               temp.substr(len - 4, 4).uppercase();
+	return canonical_uuid;
+}
+
+
+// Generate a random exfat serial.
+// E.g. -> "0x772ffe5d"
+Glib::ustring random_serial()
+{
+	return "0x" + Utils::generate_uuid().substr(0, 8);
+}
+
+
 }  // unnamed namespace
 
 
@@ -280,34 +306,6 @@ bool exfat::check_repair(const Partition& partition, OperationDetail& operationd
 {
 	return ! operationdetail.execute_command("fsck.exfat -y -v " + Glib::shell_quote(partition.get_path()),
 	                        EXEC_CHECK_STATUS|EXEC_CANCEL_SAFE);
-}
-
-
-// Private methods
-
-// Reformat exfat printed serial into the same format which blkid reports and GParted
-// displays to users.  Returns "" if source is not correctly formatted.
-// E.g. "0x772ffe5d" -> "772F-FE5D" or "0x0" -> "0000-0000"
-Glib::ustring exfat::serial_to_blkid_uuid(const Glib::ustring& serial)
-{
-	Glib::ustring verified_serial = Utils::regexp_label(serial, "^(0x[[:xdigit:]][[:xdigit:]]*)$");
-	if (verified_serial.empty())
-		return verified_serial;
-
-	// verified_serial is formatted with leading "0x" and 1 or more hex digits.
-	Glib::ustring temp = Glib::ustring(8, '0') + verified_serial.substr(2);
-	size_t len = temp.length();
-	Glib::ustring canonical_uuid = temp.substr(len - 8, 4).uppercase() + "-" +
-	                               temp.substr(len - 4, 4).uppercase();
-	return canonical_uuid;
-}
-
-
-// Generate a random exfat serial.
-// E.g. -> "0x772ffe5d"
-Glib::ustring exfat::random_serial()
-{
-	return "0x" + Utils::generate_uuid().substr(0, 8);
 }
 
 
