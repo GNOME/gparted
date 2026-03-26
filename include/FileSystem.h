@@ -90,7 +90,7 @@ struct FS
 class FileSystem
 {
 public:
-	FileSystem() ;
+	FileSystem() = default;
 	virtual ~FileSystem() = default;
 
 	virtual const Glib::ustring & get_custom_text( CUSTOM_TEXT ttype, int index = 0 ) const;
