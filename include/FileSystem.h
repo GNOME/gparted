@@ -91,7 +91,7 @@ class FileSystem
 {
 public:
 	FileSystem() ;
-	virtual ~FileSystem() {}
+	virtual ~FileSystem() = default;
 
 	virtual const Glib::ustring & get_custom_text( CUSTOM_TEXT ttype, int index = 0 ) const;
 	static const Glib::ustring & get_generic_text( CUSTOM_TEXT ttype, int index = 0 );
