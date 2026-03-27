@@ -131,15 +131,6 @@ const std::string param_fsname(const ::testing::TestParamInfo<FSType>& info)
 	}
 
 
-#define SKIP_IF_TEST_DISABLED_FOR_FS(fstype)                                  \
-	if (m_fstype == fstype)                                               \
-	{                                                                     \
-		std::cout << __FILE__ << ":" << __LINE__ << ": Skip test.  "  \
-		          << "Test disabled for file system" << std::endl;    \
-		return;                                                       \
-	}
-
-
 // Temporarily workaround bugs in mkfs.reiser4 and debugfs.reiser4 which occasionally
 // create and read a null UUID respectively.
 #define IGNORE_REISER4_NULL_UUID()                                            \
@@ -569,7 +560,6 @@ TEST_P(SupportedFileSystemsTest, CreateAndCheck)
 	SKIP_IF_FS_DOESNT_SUPPORT(create);
 	SKIP_IF_FS_DOESNT_SUPPORT(check);
 	SKIP_IF_NOT_ROOT_FOR_REQUIRED_LOOPDEV_FOR_FS(FS_LVM2_PV);
-	SKIP_IF_TEST_DISABLED_FOR_FS(FS_MINIX);  // FIXME: Enable when util-linux >= 2.27 is available everywhere
 
 	create_image_file();
 	ASSERT_TRUE(m_fs_object->create(m_partition, m_operation_detail)) << m_operation_detail;
