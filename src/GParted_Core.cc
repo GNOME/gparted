@@ -282,6 +282,7 @@ void GParted_Core::set_devices_thread(std::vector<std::unique_ptr<Device>>* pdev
 	FS_Info::load_cache_for_device_and_partition_names(dev_ptn_names);
 	Mount_Info::load_cache();
 	btrfs::clear_cache();
+	set_thread_status_message("Scanning Software RAID");
 	SWRaid_Info::load_cache();
 	LUKS_Info::clear_cache();
 
