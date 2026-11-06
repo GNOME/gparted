@@ -233,16 +233,51 @@ void fat16::read_label(Partition& partition)
 		return;
 	}
 
-	// (#286) Separate fatlabel output using heuristic that the label is on the last
-	// or only line and optional FSCK type messages are before that.
-	Glib::ustring label = Utils::trim_trailing_new_line(output);
-	Glib::ustring::size_type prev_new_line = label.find_last_of('\n');
-	if (prev_new_line != label.npos)
+	// (#286)(#331) Separate fatlabel output using heuristic that the label, if there
+	// is one, is on the last or only line and is 11 characters or less, where as FSCK
+	// type messages are before that.  Example 'fatlabel /dev/sdb1' output:
+	// Example output:
+	//     There are differences between boot sector and its backup.
+	//     This is mostly harmless. Differences: (offset:original/backup)
+	//       65:01/00
+	//       Not automatically fixing this.
+	//     TESTLABEL
+	const Glib::ustring::size_type MAX_FAT_LABEL_LEN = 11;
+	output = Utils::trim_trailing_new_line(output);
+	Glib::ustring::size_type prev_new_line = output.find_last_of('\n');
+	bool multi_line_output = prev_new_line != output.npos;
+	Glib::ustring last_line = (multi_line_output) ? output.substr(prev_new_line+1, output.npos)
+	                                              : output;
+	Glib::ustring fsck_messages;
+	Glib::ustring label;
+	if (multi_line_output)
 	{
-		Glib::ustring fsck_messages = label.substr(0, prev_new_line);
-		partition.push_back_message(fsck_messages);
-		label = label.substr(prev_new_line, label.npos);
+		if (last_line.length() <= MAX_FAT_LABEL_LEN)
+		{
+			fsck_messages = output.substr(0, prev_new_line);
+			label = last_line;
+		}
+		else  // (last_line.length() > MAX_FAT_LABEL_LEN)
+		{
+			fsck_messages = output;
+			label = "";
+		}
 	}
+	else  // (! multi_line_output)
+	{
+		if (last_line.length() <= MAX_FAT_LABEL_LEN)
+		{
+			fsck_messages = "";
+			label = output;
+		}
+		else  // (last_line.length() > MAX_FAT_LABEL_LEN)
+		{
+			fsck_messages = output;
+			label = "";
+		}
+	}
+	if (! fsck_messages.empty())
+		partition.push_back_message(fsck_messages);
 	label = Utils::trim(label);
 
 	if (m_ignore_label_noname && label == "NO NAME")
