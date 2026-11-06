@@ -374,7 +374,7 @@ Glib::ustring fat16::sanitize_label(const Glib::ustring& label)
 	// [1] Microsoft TechNet: Label
 	//     https://technet.microsoft.com/en-us/library/bb490925.aspx
 	// [2] Replicated in Wikikedia: label (command)
-	//     https://en.wikipedia.org/wiki/Label_%28command%29
+	//     https://en.wikipedia.org/w/index.php?title=Label_(command)&oldid=1330124068#Limitations
 	// Also exclude:
 	// * Single quote (') because it is encoded by mlabel but not understood by
 	//   Windows;
