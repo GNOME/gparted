@@ -276,7 +276,10 @@ void fat16::read_label(Partition& partition)
 			label = "";
 		}
 	}
-	if (! fsck_messages.empty())
+	// (#331) It is normal for fatlabel to report FSCK type messages when ran on a
+	// mounted file system so only report any such messages if the file system was
+	// unmounted.
+	if (! partition.busy && ! fsck_messages.empty())
 		partition.push_back_message(fsck_messages);
 	label = Utils::trim(label);
 
