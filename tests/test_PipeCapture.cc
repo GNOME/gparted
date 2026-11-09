@@ -120,9 +120,8 @@ protected:
 	virtual void SetUp();
 	virtual void TearDown();
 
-	static gboolean main_loop_quit( gpointer data );
 	void writer_thread( const std::string & str );
-	void run_writer_thread();
+	void run_writer_thread_and_wait_until_read_EOF(PipeCapture& pc);
 
 	static const size_t ReaderFD = 0;
 	static const size_t WriterFD = 1;
@@ -136,6 +135,7 @@ protected:
 	Glib::RefPtr<Glib::MainLoop> glib_main_loop;
 
 public:
+	void main_loop_quit();
 	void eof_callback()  { eof_signalled = true; };
 	void update_callback_leading_match();
 };
@@ -158,12 +158,6 @@ void PipeCaptureTest::TearDown()
 	close( pipefds[WriterFD] );
 }
 
-// Callback used to end the currently running Glib main loop.
-gboolean PipeCaptureTest::main_loop_quit( gpointer data )
-{
-	static_cast<PipeCaptureTest *>( data )->glib_main_loop->quit();
-	return false;  // One shot g_idle_add() callback
-}
 
 // Write the string into the pipe and close the pipe for writing.  Registers callback to
 // end the currently running Glib main loop.
@@ -187,17 +181,30 @@ void PipeCaptureTest::writer_thread( const std::string & str )
 	}
 	ASSERT_TRUE( close( pipefds[WriterFD] ) == 0 ) << "Failed to close writing end of pipe.  errno="
 	                                               << errno << "," << strerror( errno );
-	g_idle_add( main_loop_quit, this );
 }
 
-// Create writer thread and run the Glib main loop.
-void PipeCaptureTest::run_writer_thread()
+
+// Create and run the writer thread.  Only return after PipeCapture has read all data and
+// reported EOF.
+void PipeCaptureTest::run_writer_thread_and_wait_until_read_EOF(PipeCapture& pc)
 {
+	// Register callback to end the Glib main loop when PipeCapture reports EOF.
+	pc.signal_eof.connect(sigc::mem_fun(*this, &PipeCaptureTest::main_loop_quit));
+
 	Glib::Thread::create( sigc::bind( sigc::mem_fun( *this, &PipeCaptureTest::writer_thread ),
 	                                  inputstr ),
 	                      false );
-	glib_main_loop->run();
+
+	glib_main_loop->run();  // Only ends after PipeCapture has reported EOF.
 }
+
+
+// Callback used to end the currently running Glib main loop.
+void PipeCaptureTest::main_loop_quit()
+{
+	glib_main_loop->quit();
+}
+
 
 // Callback fired from CapturePipe counting calls and ensuring captured string matches
 // leading portion of input string.
@@ -222,7 +229,7 @@ TEST_F( PipeCaptureTest, EmptyPipe )
 	inputstr = "";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_FALSE( eof_signalled );
 }
@@ -234,7 +241,7 @@ TEST_F( PipeCaptureTest, EmptyPipeWithEOF )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_TRUE( eof_signalled );
 }
@@ -246,7 +253,7 @@ TEST_F( PipeCaptureTest, ShortASCIIText )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_TRUE( eof_signalled );
 }
@@ -258,7 +265,7 @@ TEST_F( PipeCaptureTest, LongASCIIText )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_TRUE( eof_signalled );
 }
@@ -272,7 +279,7 @@ TEST_F( PipeCaptureTest, LongASCIITextWithUpdate )
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.signal_update.connect( sigc::mem_fun( *this, &PipeCaptureTest::update_callback_leading_match ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_GT( update_signalled, 0U );
 	EXPECT_TRUE( eof_signalled );
@@ -287,7 +294,7 @@ TEST_F( PipeCaptureTest, MinimalBinaryCrash777973 )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	// Final \xC2 byte is part of an incomplete UTF-8 character so will be skipped by
 	// PipeCapture.
 	expectedstr = "/LOST.DIR/!\xE2\x95\x9F\xE2\x88\xA9\xC2\xA0!\xE2\x95\x9F\xE2\x88\xA9";
@@ -303,7 +310,7 @@ TEST_F( PipeCaptureTest, ReadEmbeddedNULCharacter )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ( inputstr, capturedstr.raw() );
 	EXPECT_TRUE( eof_signalled );
 }
@@ -316,7 +323,7 @@ TEST_F( PipeCaptureTest, ReadNULByteInMiddleOfMultiByteUTF8Character )
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	// Initial \xC0 byte is part of an incomplete UTF-8 characters so will be skipped
 	// by PipeCapture.
 	buf = "\x00_45678";
@@ -331,7 +338,7 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn )
 	inputstr = "1111\n2222\r33";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	expectedstr = "1111\n3322";
 	EXPECT_BINARYSTRINGEQ( expectedstr, capturedstr.raw() );
 }
@@ -342,7 +349,7 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn2 )
 	inputstr = "1111\n2222\r33\r\r4";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	expectedstr = "1111\n4322";
 	EXPECT_BINARYSTRINGEQ( expectedstr, capturedstr.raw() );
 }
@@ -353,7 +360,7 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace )
 	inputstr = "1111\n2222\b33";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	expectedstr = "1111\n22233";
 	EXPECT_BINARYSTRINGEQ( expectedstr, capturedstr.raw() );
 }
@@ -365,7 +372,7 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace2 )
 	inputstr = "1111\n2222\b\b\b\b\b\b33\b4";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	expectedstr = "1111\n3422";
 	EXPECT_BINARYSTRINGEQ( expectedstr, capturedstr.raw() );
 }
@@ -376,7 +383,7 @@ TEST_F( PipeCaptureTest, LineDisciplineSkipCtrlAB )
 	inputstr = "ij\x01kl\x02mn";
 	PipeCapture pc( pipefds[ReaderFD], capturedstr );
 	pc.connect_signal();
-	run_writer_thread();
+	run_writer_thread_and_wait_until_read_EOF(pc);
 	expectedstr = "ijklmn";
 	EXPECT_BINARYSTRINGEQ( expectedstr, capturedstr.raw() );
 }
