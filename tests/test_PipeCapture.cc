@@ -191,11 +191,13 @@ void PipeCaptureTest::run_writer_thread_and_wait_until_read_EOF(PipeCapture& pc)
 	// Register callback to end the Glib main loop when PipeCapture reports EOF.
 	pc.signal_eof.connect(sigc::mem_fun(*this, &PipeCaptureTest::main_loop_quit));
 
-	Glib::Thread::create( sigc::bind( sigc::mem_fun( *this, &PipeCaptureTest::writer_thread ),
-	                                  inputstr ),
-	                      false );
+	Glib::Thread* writer_thread = Glib::Thread::create(
+	                        sigc::bind(sigc::mem_fun(*this, &PipeCaptureTest::writer_thread),
+	                                   inputstr),
+	                        true);
 
 	glib_main_loop->run();  // Only ends after PipeCapture has reported EOF.
+	writer_thread->join();
 }
 
 
