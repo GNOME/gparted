@@ -131,7 +131,7 @@ protected:
 	Glib::ustring                m_capturedstr;
 	bool                         m_eof_signalled;
 	unsigned                     m_update_signalled;
-	int pipefds[2];
+	int                          m_pipefds[2];
 	Glib::RefPtr<Glib::MainLoop> glib_main_loop;
 
 public:
@@ -145,8 +145,8 @@ public:
 // main loop object.
 void PipeCaptureTest::SetUp()
 {
-	ASSERT_TRUE( pipe( pipefds ) == 0 ) << "Failed to create pipe.  errno="
-	                                    << errno << "," << strerror( errno );
+	ASSERT_TRUE(pipe(m_pipefds) == 0) << "Failed to create pipe.  errno="
+	                                  << errno << "," << strerror(errno);
 	glib_main_loop = Glib::MainLoop::create();
 }
 
@@ -154,9 +154,9 @@ void PipeCaptureTest::SetUp()
 // re-closed the writing end of the pipe, just in case something went wrong in the test.
 void PipeCaptureTest::TearDown()
 {
-	ASSERT_TRUE( close( pipefds[ReaderFD] ) == 0 ) << "Failed to close reading end of pipe.  errno="
-	                                               << errno << "," << strerror( errno );
-	close( pipefds[WriterFD] );
+	ASSERT_TRUE(close(m_pipefds[ReaderFD]) == 0) << "Failed to close reading end of pipe.  errno="
+	                                             << errno << "," << strerror(errno);
+	close(m_pipefds[WriterFD]);
 }
 
 
@@ -170,7 +170,7 @@ void PipeCaptureTest::writer_thread( const std::string & str )
 	while ( remaining_size > 0 )
 	{
 		size_t write_size = ( remaining_size > BlockSize ) ? BlockSize : remaining_size;
-		ssize_t written = write( pipefds[WriterFD], writebuf, write_size );
+		ssize_t written = write(m_pipefds[WriterFD], writebuf, write_size);
 		if ( written <= 0 )
 		{
 			ADD_FAILURE() << __func__ << "(): Failed to write to pipe.  errno="
@@ -180,8 +180,8 @@ void PipeCaptureTest::writer_thread( const std::string & str )
 		remaining_size -= written;
 		writebuf += written;
 	}
-	ASSERT_TRUE( close( pipefds[WriterFD] ) == 0 ) << "Failed to close writing end of pipe.  errno="
-	                                               << errno << "," << strerror( errno );
+	ASSERT_TRUE(close(m_pipefds[WriterFD]) == 0) << "Failed to close writing end of pipe.  errno="
+	                                             << errno << "," << strerror(errno);
 }
 
 
@@ -231,7 +231,7 @@ TEST_F( PipeCaptureTest, EmptyPipe )
 {
 	// Test capturing 0 bytes with no on EOF callback registered.
 	m_inputstr = "";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
@@ -243,7 +243,7 @@ TEST_F( PipeCaptureTest, EmptyPipeWithEOF )
 {
 	// Test capturing 0 bytes and registered on EOF callback occurs.
 	m_inputstr = "";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -256,7 +256,7 @@ TEST_F( PipeCaptureTest, ShortASCIIText )
 {
 	// Test capturing small amount of ASCII text.
 	m_inputstr = "The quick brown fox jumps over the lazy dog";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -269,7 +269,7 @@ TEST_F( PipeCaptureTest, LongASCIIText )
 {
 	// Test capturing 1 MiB of ASCII text (requiring multiple reads in PipeCapture).
 	m_inputstr = repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_\n", 16384);
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -283,7 +283,7 @@ TEST_F( PipeCaptureTest, LongASCIITextWithUpdate )
 	// Test capturing 1 MiB of ASCII text, that registered update callback occurs and
 	// intermediate captured string is a leading match for the input string.
 	m_inputstr = repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_\n", 16384);
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.signal_update.connect( sigc::mem_fun( *this, &PipeCaptureTest::update_callback_leading_match ) );
 	pc.connect_signal();
@@ -300,7 +300,7 @@ TEST_F( PipeCaptureTest, MinimalBinaryCrash777973 )
 	// as file names from a very corrupt FAT, leading to GParted crashing from a
 	// segmentation fault.
 	m_inputstr = "/LOST.DIR/!\xE2\x95\x9F\xE2\x88\xA9\xC2\xA0!\xE2\x95\x9F\xE2\x88\xA9\xC2";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -317,7 +317,7 @@ TEST_F( PipeCaptureTest, ReadEmbeddedNULCharacter )
 	// Test embedded NUL character in the middle of the input is read correctly.
 	const char * buf = "ABC\0EF";
 	m_inputstr = std::string(buf, 6);
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -331,7 +331,7 @@ TEST_F( PipeCaptureTest, ReadNULByteInMiddleOfMultiByteUTF8Character )
 	// Test NUL byte in the middle of reading a multi-byte UTF-8 character.
 	const char * buf = "\xC0\x00_45678";
 	m_inputstr = std::string(buf, 8);
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -348,7 +348,7 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn )
 {
 	// Test PipeCapture line discipline processes carriage return character.
 	m_inputstr = "1111\n2222\r33";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n3322";
@@ -360,7 +360,7 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn2 )
 {
 	// Test PipeCapture line discipline processes multiple carriage return characters.
 	m_inputstr = "1111\n2222\r33\r\r4";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n4322";
@@ -372,7 +372,7 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace )
 {
 	// Test PipeCapture line discipline processes backspace character.
 	m_inputstr = "1111\n2222\b33";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n22233";
@@ -385,7 +385,7 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace2 )
 	// Test PipeCapture line discipline processes too many backspace characters moving
 	// the cursor back only to the beginning of the current line.
 	m_inputstr = "1111\n2222\b\b\b\b\b\b33\b4";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n3422";
@@ -397,7 +397,7 @@ TEST_F( PipeCaptureTest, LineDisciplineSkipCtrlAB )
 {
 	// Test PipeCapture line discipline skips Ctrl-A and Ctrl-B.
 	m_inputstr = "ij\x01kl\x02mn";
-	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
+	PipeCapture pc(m_pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "ijklmn";
