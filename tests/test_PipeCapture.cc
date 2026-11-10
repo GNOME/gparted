@@ -114,9 +114,6 @@ static std::string repeat( const std::string & str, size_t count )
 class PipeCaptureTest : public ::testing::Test
 {
 protected:
-	PipeCaptureTest() : m_capturedstr("text to be replaced"),
-	                    m_eof_signalled(false), m_update_signalled(0U)  {};
-
 	virtual void SetUp();
 	virtual void TearDown();
 
@@ -128,10 +125,10 @@ protected:
 
 	std::string                  m_inputstr;
 	std::string                  m_expectedstr;
-	Glib::ustring                m_capturedstr;
-	bool                         m_eof_signalled;
-	unsigned                     m_update_signalled;
-	int                          m_pipefds[2];
+	Glib::ustring                m_capturedstr      = "text to be replaced";
+	bool                         m_eof_signalled    = false;
+	unsigned                     m_update_signalled = 0U;
+	int                          m_pipefds[2]       = {-1, -1};
 	Glib::RefPtr<Glib::MainLoop> m_glib_main_loop;
 
 public:
