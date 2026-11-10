@@ -115,7 +115,7 @@ class PipeCaptureTest : public ::testing::Test
 {
 protected:
 	PipeCaptureTest() : m_capturedstr("text to be replaced"),
-	                    eof_signalled( false ), update_signalled( 0U )  {};
+	                    m_eof_signalled(false), update_signalled( 0U )  {};
 
 	virtual void SetUp();
 	virtual void TearDown();
@@ -129,16 +129,17 @@ protected:
 	std::string                  m_inputstr;
 	std::string                  m_expectedstr;
 	Glib::ustring                m_capturedstr;
-	bool eof_signalled;
+	bool                         m_eof_signalled;
 	unsigned update_signalled;
 	int pipefds[2];
 	Glib::RefPtr<Glib::MainLoop> glib_main_loop;
 
 public:
 	void main_loop_quit();
-	void eof_callback()  { eof_signalled = true; };
+	void eof_callback()  { m_eof_signalled = true; };
 	void update_callback_leading_match();
 };
+
 
 // Further setup PipeCaptureTest fixture before running each test.  Create pipe and Glib
 // main loop object.
@@ -234,7 +235,7 @@ TEST_F( PipeCaptureTest, EmptyPipe )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_FALSE( eof_signalled );
+	EXPECT_FALSE(m_eof_signalled);
 }
 
 
@@ -247,7 +248,7 @@ TEST_F( PipeCaptureTest, EmptyPipeWithEOF )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -260,7 +261,7 @@ TEST_F( PipeCaptureTest, ShortASCIIText )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -273,7 +274,7 @@ TEST_F( PipeCaptureTest, LongASCIIText )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -289,7 +290,7 @@ TEST_F( PipeCaptureTest, LongASCIITextWithUpdate )
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_GT( update_signalled, 0U );
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -307,7 +308,7 @@ TEST_F( PipeCaptureTest, MinimalBinaryCrash777973 )
 	// PipeCapture.
 	m_expectedstr = "/LOST.DIR/!\xE2\x95\x9F\xE2\x88\xA9\xC2\xA0!\xE2\x95\x9F\xE2\x88\xA9";
 	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -321,7 +322,7 @@ TEST_F( PipeCaptureTest, ReadEmbeddedNULCharacter )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
@@ -339,7 +340,7 @@ TEST_F( PipeCaptureTest, ReadNULByteInMiddleOfMultiByteUTF8Character )
 	buf = "\x00_45678";
 	m_expectedstr = std::string(buf, 7);
 	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
-	EXPECT_TRUE( eof_signalled );
+	EXPECT_TRUE(m_eof_signalled);
 }
 
 
