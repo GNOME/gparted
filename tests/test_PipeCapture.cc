@@ -115,7 +115,7 @@ class PipeCaptureTest : public ::testing::Test
 {
 protected:
 	PipeCaptureTest() : m_capturedstr("text to be replaced"),
-	                    m_eof_signalled(false), update_signalled( 0U )  {};
+	                    m_eof_signalled(false), m_update_signalled(0U)  {};
 
 	virtual void SetUp();
 	virtual void TearDown();
@@ -130,7 +130,7 @@ protected:
 	std::string                  m_expectedstr;
 	Glib::ustring                m_capturedstr;
 	bool                         m_eof_signalled;
-	unsigned update_signalled;
+	unsigned                     m_update_signalled;
 	int pipefds[2];
 	Glib::RefPtr<Glib::MainLoop> glib_main_loop;
 
@@ -213,7 +213,7 @@ void PipeCaptureTest::main_loop_quit()
 // leading portion of input string.
 void PipeCaptureTest::update_callback_leading_match()
 {
-	update_signalled ++;
+	m_update_signalled ++;
 	EXPECT_BINARYSTRINGEQ(m_inputstr.substr(0, m_capturedstr.raw().length()),
 	                      m_capturedstr.raw());
 	if ( HasFailure() )
@@ -289,7 +289,7 @@ TEST_F( PipeCaptureTest, LongASCIITextWithUpdate )
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
-	EXPECT_GT( update_signalled, 0U );
+	EXPECT_GT(m_update_signalled, 0U);
 	EXPECT_TRUE(m_eof_signalled);
 }
 
