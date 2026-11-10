@@ -114,7 +114,7 @@ static std::string repeat( const std::string & str, size_t count )
 class PipeCaptureTest : public ::testing::Test
 {
 protected:
-	PipeCaptureTest() : capturedstr( "text to be replaced" ),
+	PipeCaptureTest() : m_capturedstr("text to be replaced"),
 	                    eof_signalled( false ), update_signalled( 0U )  {};
 
 	virtual void SetUp();
@@ -128,7 +128,7 @@ protected:
 
 	std::string                  m_inputstr;
 	std::string                  m_expectedstr;
-	Glib::ustring capturedstr;
+	Glib::ustring                m_capturedstr;
 	bool eof_signalled;
 	unsigned update_signalled;
 	int pipefds[2];
@@ -213,8 +213,8 @@ void PipeCaptureTest::main_loop_quit()
 void PipeCaptureTest::update_callback_leading_match()
 {
 	update_signalled ++;
-	EXPECT_BINARYSTRINGEQ(m_inputstr.substr(0, capturedstr.raw().length()),
-	                      capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr.substr(0, m_capturedstr.raw().length()),
+	                      m_capturedstr.raw());
 	if ( HasFailure() )
 		// No point trying to PipeCapture the rest of the input and report
 		// hundreds of further failures in the same test, so end the currently
@@ -230,10 +230,10 @@ TEST_F( PipeCaptureTest, EmptyPipe )
 {
 	// Test capturing 0 bytes with no on EOF callback registered.
 	m_inputstr = "";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_FALSE( eof_signalled );
 }
 
@@ -242,11 +242,11 @@ TEST_F( PipeCaptureTest, EmptyPipeWithEOF )
 {
 	// Test capturing 0 bytes and registered on EOF callback occurs.
 	m_inputstr = "";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -255,11 +255,11 @@ TEST_F( PipeCaptureTest, ShortASCIIText )
 {
 	// Test capturing small amount of ASCII text.
 	m_inputstr = "The quick brown fox jumps over the lazy dog";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -268,11 +268,11 @@ TEST_F( PipeCaptureTest, LongASCIIText )
 {
 	// Test capturing 1 MiB of ASCII text (requiring multiple reads in PipeCapture).
 	m_inputstr = repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_\n", 16384);
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -282,12 +282,12 @@ TEST_F( PipeCaptureTest, LongASCIITextWithUpdate )
 	// Test capturing 1 MiB of ASCII text, that registered update callback occurs and
 	// intermediate captured string is a leading match for the input string.
 	m_inputstr = repeat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_\n", 16384);
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.signal_update.connect( sigc::mem_fun( *this, &PipeCaptureTest::update_callback_leading_match ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_GT( update_signalled, 0U );
 	EXPECT_TRUE( eof_signalled );
 }
@@ -299,14 +299,14 @@ TEST_F( PipeCaptureTest, MinimalBinaryCrash777973 )
 	// as file names from a very corrupt FAT, leading to GParted crashing from a
 	// segmentation fault.
 	m_inputstr = "/LOST.DIR/!\xE2\x95\x9F\xE2\x88\xA9\xC2\xA0!\xE2\x95\x9F\xE2\x88\xA9\xC2";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	// Final \xC2 byte is part of an incomplete UTF-8 character so will be skipped by
 	// PipeCapture.
 	m_expectedstr = "/LOST.DIR/!\xE2\x95\x9F\xE2\x88\xA9\xC2\xA0!\xE2\x95\x9F\xE2\x88\xA9";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -316,11 +316,11 @@ TEST_F( PipeCaptureTest, ReadEmbeddedNULCharacter )
 	// Test embedded NUL character in the middle of the input is read correctly.
 	const char * buf = "ABC\0EF";
 	m_inputstr = std::string(buf, 6);
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
-	EXPECT_BINARYSTRINGEQ(m_inputstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_inputstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -330,7 +330,7 @@ TEST_F( PipeCaptureTest, ReadNULByteInMiddleOfMultiByteUTF8Character )
 	// Test NUL byte in the middle of reading a multi-byte UTF-8 character.
 	const char * buf = "\xC0\x00_45678";
 	m_inputstr = std::string(buf, 8);
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.signal_eof.connect( sigc::mem_fun( *this, &PipeCaptureTest::eof_callback ) );
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
@@ -338,7 +338,7 @@ TEST_F( PipeCaptureTest, ReadNULByteInMiddleOfMultiByteUTF8Character )
 	// by PipeCapture.
 	buf = "\x00_45678";
 	m_expectedstr = std::string(buf, 7);
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 	EXPECT_TRUE( eof_signalled );
 }
 
@@ -347,11 +347,11 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn )
 {
 	// Test PipeCapture line discipline processes carriage return character.
 	m_inputstr = "1111\n2222\r33";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n3322";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 }
 
 
@@ -359,11 +359,11 @@ TEST_F( PipeCaptureTest, LineDisciplineCarriageReturn2 )
 {
 	// Test PipeCapture line discipline processes multiple carriage return characters.
 	m_inputstr = "1111\n2222\r33\r\r4";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n4322";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 }
 
 
@@ -371,11 +371,11 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace )
 {
 	// Test PipeCapture line discipline processes backspace character.
 	m_inputstr = "1111\n2222\b33";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n22233";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 }
 
 
@@ -384,11 +384,11 @@ TEST_F( PipeCaptureTest, LineDisciplineBackspace2 )
 	// Test PipeCapture line discipline processes too many backspace characters moving
 	// the cursor back only to the beginning of the current line.
 	m_inputstr = "1111\n2222\b\b\b\b\b\b33\b4";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "1111\n3422";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 }
 
 
@@ -396,11 +396,11 @@ TEST_F( PipeCaptureTest, LineDisciplineSkipCtrlAB )
 {
 	// Test PipeCapture line discipline skips Ctrl-A and Ctrl-B.
 	m_inputstr = "ij\x01kl\x02mn";
-	PipeCapture pc( pipefds[ReaderFD], capturedstr );
+	PipeCapture pc(pipefds[ReaderFD], m_capturedstr);
 	pc.connect_signal();
 	run_writer_thread_and_wait_until_read_EOF(pc);
 	m_expectedstr = "ijklmn";
-	EXPECT_BINARYSTRINGEQ(m_expectedstr, capturedstr.raw());
+	EXPECT_BINARYSTRINGEQ(m_expectedstr, m_capturedstr.raw());
 }
 
 
