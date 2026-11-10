@@ -132,7 +132,7 @@ protected:
 	bool                         m_eof_signalled;
 	unsigned                     m_update_signalled;
 	int                          m_pipefds[2];
-	Glib::RefPtr<Glib::MainLoop> glib_main_loop;
+	Glib::RefPtr<Glib::MainLoop> m_glib_main_loop;
 
 public:
 	void main_loop_quit();
@@ -147,7 +147,7 @@ void PipeCaptureTest::SetUp()
 {
 	ASSERT_TRUE(pipe(m_pipefds) == 0) << "Failed to create pipe.  errno="
 	                                  << errno << "," << strerror(errno);
-	glib_main_loop = Glib::MainLoop::create();
+	m_glib_main_loop = Glib::MainLoop::create();
 }
 
 // Tear down fixture after running each test.  Close reading end of the pipe.  Also
@@ -197,7 +197,7 @@ void PipeCaptureTest::run_writer_thread_and_wait_until_read_EOF(PipeCapture& pc)
 	                                   m_inputstr),
 	                        true);
 
-	glib_main_loop->run();  // Only ends after PipeCapture has reported EOF.
+	m_glib_main_loop->run();  // Only ends after PipeCapture has reported EOF.
 	writer_thread->join();
 }
 
@@ -205,7 +205,7 @@ void PipeCaptureTest::run_writer_thread_and_wait_until_read_EOF(PipeCapture& pc)
 // Callback used to end the currently running Glib main loop.
 void PipeCaptureTest::main_loop_quit()
 {
-	glib_main_loop->quit();
+	m_glib_main_loop->quit();
 }
 
 
@@ -223,7 +223,7 @@ void PipeCaptureTest::update_callback_leading_match()
 		// References:
 		// *   Google Test, AdvancedGuide, Propagating Fatal Failures
 		// *   Google Test, AdvancedGuide, Checking for Failures in the Current Test
-		glib_main_loop->quit();
+		m_glib_main_loop->quit();
 }
 
 
