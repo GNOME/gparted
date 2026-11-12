@@ -1483,7 +1483,7 @@ FSType GParted_Core::detect_filesystem(const PedDevice *lp_device, const PedPart
 		// (Q4) internal
 		path = lp_device->path;
 
-	// (Q1) SWRaid_Info (mdadm) and DMRaid member detection.
+	// (Q1) SWRaid_Info and DMRaid member detection.
 	if ( SWRaid_Info::is_member( path ) )
 		return SWRaid_Info::get_fstype(path);
 	if (DMRaid::is_member(path))

@@ -29,7 +29,6 @@ namespace GParted
 
 // Data model:
 // cache_initialised - Has the cache been loaded?
-// mdadm_found       - Is the "mdadm" command available?
 // swraid_info_cache - Vector of member information in Linux Software RAID arrays.
 //                     Only active arrays have /dev entries.
 //                     Notes:
@@ -37,26 +36,24 @@ namespace GParted
 //                     *   Array is only displayed as the mount point to the user and
 //                         never compared so not constructing BlockSpecial object for it.
 //                     E.g.
-//                     //member         , fstype         , array       , uuid                                  , label      , active
-//                     [{BS("/dev/sda1"), FS_LINUX_SWRAID, "/dev/md1"  , "15224a42-c25b-bcd9-15db-60004e5fe53a", "chimney:1", true },
-//                      {BS("/dev/sdb1"), FS_LINUX_SWRAID, "/dev/md1"  , "15224a42-c25b-bcd9-15db-60004e5fe53a", "chimney:1", true },
-//                      {BS("/dev/sda2"), FS_LINUX_SWRAID, ""          , "8dc7483c-d74e-e0a8-b6a8-dc3ca57e43f8", ""         , false},
-//                      {BS("/dev/sdb2"), FS_LINUX_SWRAID, ""          , "8dc7483c-d74e-e0a8-b6a8-dc3ca57e43f8", ""         , false},
-//                      {BS("/dev/sdc") , FS_ATARAID     , "/dev/md126", "43060c4c-b0c0-c371-60bf-d43082e97d3c", ""         , true },
-//                      {BS("/dev/sdd") , FS_ATARAID     , "/dev/md126", "43060c4c-b0c0-c371-60bf-d43082e97d3c", ""         , true }
+//                     //member         , fstype         , array       , uuid, label, active
+//                     [{BS("/dev/sda1"), FS_LINUX_SWRAID, "/dev/md1"  , ""  , ""   , true },
+//                      {BS("/dev/sdb1"), FS_LINUX_SWRAID, "/dev/md1"  , ""  , ""   , true },
+//                      {BS("/dev/sdc") , FS_ATARAID     , "/dev/md126", ""  , ""   , true },
+//                      {BS("/dev/sdd") , FS_ATARAID     , "/dev/md126", ""  , ""   , true }
 //                     ]
 
 // Initialise static data elements
 bool SWRaid_Info::cache_initialised = false;
-bool SWRaid_Info::mdadm_found = false;
 std::vector<SWRaid_Member> SWRaid_Info::swraid_info_cache;
+
 
 void SWRaid_Info::load_cache()
 {
-	set_command_found();
 	load_swraid_info_cache();
 	cache_initialised = true;
 }
+
 
 bool SWRaid_Info::is_member( const Glib::ustring & member_path )
 {
@@ -117,22 +114,18 @@ const Glib::ustring& SWRaid_Info::get_label(const Glib::ustring& member_path)
 	return memb.label;
 }
 
+
 // Private methods
 
 void SWRaid_Info::initialise_if_required()
 {
 	if ( ! cache_initialised )
 	{
-		set_command_found();
 		load_swraid_info_cache();
 		cache_initialised = true;
 	}
 }
 
-void SWRaid_Info::set_command_found()
-{
-	mdadm_found = ! Glib::find_program_in_path( "mdadm" ).empty();
-}
 
 void SWRaid_Info::load_swraid_info_cache()
 {
@@ -140,102 +133,7 @@ void SWRaid_Info::load_swraid_info_cache()
 
 	swraid_info_cache.clear();
 
-	// Load SWRaid members into the cache.  Load member device, array UUID and array
-	// label (array name in mdadm terminology).
-	if ( mdadm_found                                                                         &&
-	     ! Utils::execute_command( "mdadm --examine --scan --verbose", output, error, true )    )
-	{
-		// Extract information about all array members.  Example output:
-		//     ARRAY metadata=imsm UUID=9a5e3477:e1e668ea:12066a1b:d3708608
-		//        devices=/dev/sdd,/dev/sdc,/dev/md/imsm0
-		//     ARRAY /dev/md/MyRaid container=9a5e3477:e1e668ea:12066a1b:d3708608 member=0 UUID=47518beb:cc6ef9e7:c80cd1c7:5f6ecb28
-		//
-		//     ARRAY /dev/md/1  level=raid1 metadata=1.0 num-devices=2 UUID=15224a42:c25bbcd9:15db6000:4e5fe53a name=chimney:1
-		//        devices=/dev/sda1,/dev/sdb1
-		//     ARRAY /dev/md5 level=raid1 num-devices=2 UUID=8dc7483c:d74ee0a8:b6a8dc3c:a57e43f8
-		//        devices=/dev/sda6,/dev/sdb6
-		std::vector<Glib::ustring> lines;
-		Utils::split( output, lines, "\n" );
-		enum MDADM_LINE_TYPE
-		{
-			MDADM_LT_OTHER   = 0,
-			MDADM_LT_ARRAY   = 1,
-			MDADM_LT_DEVICES = 2
-		};
-		MDADM_LINE_TYPE mdadm_line_type = MDADM_LT_OTHER;
-		FSType fstype = FS_UNKNOWN;
-		Glib::ustring uuid;
-		Glib::ustring label;
-		for ( unsigned int i = 0 ; i < lines.size() ; i ++ )
-		{
-			if ( lines[i].substr( 0, 6 ) == "ARRAY " )
-			{
-				mdadm_line_type = MDADM_LT_ARRAY;
-
-				if (lines[i].find("container=") != Glib::ustring::npos)
-				{
-					// Skip mdadm array containers which don't have
-					// any members.
-					mdadm_line_type = MDADM_LT_OTHER;
-					continue;
-				}
-
-				fstype = FS_UNKNOWN;
-				Glib::ustring metadata = Utils::regexp_label(lines[i],
-				                                             "metadata=([[:graph:]]+)");
-
-				// Mdadm doesn't print a metadata tag for 0.90 version
-				// arrays, so accept empty.
-				if (metadata == ""    || metadata == "1.0" ||
-				    metadata == "1.1" || metadata == "1.2"   )
-				{
-					fstype = FS_LINUX_SWRAID;
-				}
-				else if (metadata == "imsm" || metadata == "ddf")
-				{
-					fstype = FS_ATARAID;
-				}
-				else
-				{
-					// Skip unexpected mdadm array line.
-					mdadm_line_type = MDADM_LT_OTHER;
-					continue;
-				}
-
-				uuid = mdadm_to_canonical_uuid(
-						Utils::regexp_label( lines[i], "UUID=([[:graph:]]+)" ) );
-				label = Utils::regexp_label( lines[i], "name=(.*)$" );
-			}
-			else if ( mdadm_line_type == MDADM_LT_ARRAY                  &&
-			          lines[i].find( "devices=" ) != Glib::ustring::npos    )
-			{
-				mdadm_line_type = MDADM_LT_DEVICES;
-				Glib::ustring devices_str = Utils::regexp_label( lines[i],
-				                                                 "devices=([[:graph:]]+)" );
-				std::vector<Glib::ustring> devices;
-				Utils::split( devices_str, devices, "," );
-				for ( unsigned int j = 0 ; j < devices.size() ; j ++ )
-				{
-					SWRaid_Member memb;
-					memb.member = BlockSpecial( devices[j] );
-					memb.fstype = fstype;
-					memb.array = "";
-					memb.uuid = uuid;
-					memb.label = label;
-					memb.active = false;
-					swraid_info_cache.push_back( memb );
-				}
-				uuid.clear();
-				label.clear();
-			}
-			else
-			{
-				mdadm_line_type = MDADM_LT_OTHER;
-			}
-		}
-	}
-
-	// For active array members, set array and active flag.
+	// Load active array members into the cache.
 	std::string line;
 	std::ifstream input( "/proc/mdstat" );
 	if ( input )
@@ -316,28 +214,14 @@ void SWRaid_Info::load_swraid_info_cache()
 
 				for ( unsigned int i = 0 ; i < members.size() ; i ++ )
 				{
-					SWRaid_Member & memb = get_cache_entry_by_member( members[i] );
-					if ( memb.member.m_name.length() > 0 )
-					{
-						// Update existing cache entry, setting
-						// array and active flag.
-						memb.array = array;
-						memb.active = true;
-					}
-					else
-					{
-						// Member not already found in the cache.
-						// (Mdadm command possibly missing).
-						// Insert cache entry.
-						SWRaid_Member new_memb;
-						new_memb.member = BlockSpecial( members[i] );
-						new_memb.fstype = fstype;
-						new_memb.array = array;
-						new_memb.uuid = "";
-						new_memb.label = "";
-						new_memb.active = true;
-						swraid_info_cache.push_back( new_memb );
-					}
+					SWRaid_Member new_memb;
+					new_memb.member = BlockSpecial(members[i]);
+					new_memb.fstype = fstype;
+					new_memb.array = array;
+					new_memb.uuid = "";
+					new_memb.label = "";
+					new_memb.active = true;
+					swraid_info_cache.push_back(new_memb);
 				}
 				array.clear();
 				members.clear();
@@ -363,25 +247,6 @@ SWRaid_Member & SWRaid_Info::get_cache_entry_by_member( const Glib::ustring & me
 	}
 	static SWRaid_Member not_found;  // {BlockSpecial(), FS_UNKNOWN, "", "", "", false}
 	return not_found;
-}
-
-
-// Reformat mdadm printed UUID into canonical format.  Returns "" if source not correctly
-// formatted.
-// E.g. "15224a42:c25bbcd9:15db6000:4e5fe53a" -> "15224a42-c25b-bcd9-15db-60004e5fe53a"
-Glib::ustring SWRaid_Info::mdadm_to_canonical_uuid( const Glib::ustring & mdadm_uuid )
-{
-	Glib::ustring verified_uuid = Utils::regexp_label( mdadm_uuid,
-			"^([[:xdigit:]]{8}:[[:xdigit:]]{8}:[[:xdigit:]]{8}:[[:xdigit:]]{8})$" );
-	if ( verified_uuid.empty() )
-		return verified_uuid;
-
-	Glib::ustring canonical_uuid = verified_uuid.substr( 0, 8) + "-" +
-	                               verified_uuid.substr( 9, 4) + "-" +
-	                               verified_uuid.substr(13, 4) + "-" +
-	                               verified_uuid.substr(18, 4) + "-" +
-	                               verified_uuid.substr(22, 4) + verified_uuid.substr(27, 8);
-	return canonical_uuid;
 }
 
 

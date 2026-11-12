@@ -17,14 +17,11 @@
 
 /* SWRaid_Info
  *
- * Cache of information about RAID array members recognised by mdadm so
- * the command only needs to be executed once per refresh.  This will
- * include Linux Software RAID arrays and also IMSM and DDF type
- * Firmware / BIOS / ATARAID arrays whether or not the distribution uses
- * dmraid or mdadm to manage them.
- *
- * Note that ATARAID array members will only report as active in this
- * module if they were started using mdadm and appear in /proc/mdstat.
+ * Cache of information about active RAID array members as read from
+ * /proc/mdstat and managed by mdadm.  This will include active Linux
+ * Software RAID arrays, which are always managed by mdadm; and active
+ * IMSM and DDF type Firmware / BIOS / ATARAID arrays only when
+ * activated by mdadm rather than dmraid.
  */
 
 #ifndef GPARTED_SWRAID_INFO_H
@@ -68,10 +65,8 @@ private:
 	static void set_command_found();
 	static void load_swraid_info_cache();
 	static SWRaid_Member & get_cache_entry_by_member( const Glib::ustring & member_path );
-	static Glib::ustring mdadm_to_canonical_uuid( const Glib::ustring & mdadm_uuid );
 
 	static bool cache_initialised;
-	static bool mdadm_found;
 	static std::vector<SWRaid_Member> swraid_info_cache;
 };
 
