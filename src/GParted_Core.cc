@@ -1237,20 +1237,6 @@ void GParted_Core::set_partition_label_and_uuid( Partition & partition )
 {
 	const Glib::ustring& partition_path = partition.get_path();
 
-	// For SWRaid members only get the label and UUID from SWRaid_Info.  Never use
-	// values from FS_Info to avoid showing incorrect information in cases where blkid
-	// reports the wrong values.
-	if (partition.fstype == FS_LINUX_SWRAID ||
-	    partition.fstype == FS_ATARAID        )
-	{
-		const Glib::ustring& label = SWRaid_Info::get_label(partition_path);
-		if ( ! label.empty() )
-			partition.set_filesystem_label( label );
-
-		partition.uuid = SWRaid_Info::get_uuid( partition_path );
-		return;
-	}
-
 	// Retrieve file system label.  Use file system specific method first because it
 	// has been that way since (#662537) to display Unicode labels correctly.
 	// (#786502) adds support for reading Unicode labels through the FS_Info cache.
