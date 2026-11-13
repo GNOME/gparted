@@ -44,8 +44,6 @@ struct SWRaid_Member
 	BlockSpecial  member;
 	FSType        fstype = FS_UNKNOWN;
 	Glib::ustring array;
-	Glib::ustring uuid;
-	Glib::ustring label;
 	bool          active = false;
 };
 
@@ -57,12 +55,9 @@ public:
 	static bool is_member_active( const Glib::ustring & member_path );
 	static FSType get_fstype(const Glib::ustring& member_path);
 	static const Glib::ustring& get_array(const Glib::ustring& member_path);
-	static const Glib::ustring& get_uuid(const Glib::ustring& member_path);
-	static const Glib::ustring& get_label(const Glib::ustring& member_path);
 
 private:
 	static void initialise_if_required();
-	static void set_command_found();
 	static void load_swraid_info_cache();
 	static SWRaid_Member & get_cache_entry_by_member( const Glib::ustring & member_path );
 

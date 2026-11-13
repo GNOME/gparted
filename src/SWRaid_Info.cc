@@ -36,11 +36,11 @@ namespace GParted
 //                     *   Array is only displayed as the mount point to the user and
 //                         never compared so not constructing BlockSpecial object for it.
 //                     E.g.
-//                     //member         , fstype         , array       , uuid, label, active
-//                     [{BS("/dev/sda1"), FS_LINUX_SWRAID, "/dev/md1"  , ""  , ""   , true },
-//                      {BS("/dev/sdb1"), FS_LINUX_SWRAID, "/dev/md1"  , ""  , ""   , true },
-//                      {BS("/dev/sdc") , FS_ATARAID     , "/dev/md126", ""  , ""   , true },
-//                      {BS("/dev/sdd") , FS_ATARAID     , "/dev/md126", ""  , ""   , true }
+//                     //member         , fstype         , array       , active
+//                     [{BS("/dev/sda1"), FS_LINUX_SWRAID, "/dev/md1"  , true },
+//                      {BS("/dev/sdb1"), FS_LINUX_SWRAID, "/dev/md1"  , true },
+//                      {BS("/dev/sdc") , FS_ATARAID     , "/dev/md126", true },
+//                      {BS("/dev/sdd") , FS_ATARAID     , "/dev/md126", true }
 //                     ]
 
 // Initialise static data elements
@@ -90,28 +90,6 @@ const Glib::ustring& SWRaid_Info::get_array(const Glib::ustring& member_path)
 	initialise_if_required();
 	const SWRaid_Member & memb = get_cache_entry_by_member( member_path );
 	return memb.array;
-}
-
-
-// Return array UUID for the specified member, or "" when failed to parse the UUID or
-// there is no such member.
-const Glib::ustring& SWRaid_Info::get_uuid(const Glib::ustring& member_path)
-{
-	initialise_if_required();
-	const SWRaid_Member & memb = get_cache_entry_by_member( member_path );
-	return memb.uuid;
-}
-
-
-// Return array label (array name in mdadm terminology) for the specified member, or ""
-// when the array has no label or there is no such member.
-// (Metadata 0.90 arrays don't have names.  Metata 1.x arrays are always named, getting a
-// default of hostname ":" array number when not otherwise specified).
-const Glib::ustring& SWRaid_Info::get_label(const Glib::ustring& member_path)
-{
-	initialise_if_required();
-	const SWRaid_Member & memb = get_cache_entry_by_member( member_path );
-	return memb.label;
 }
 
 
@@ -218,8 +196,6 @@ void SWRaid_Info::load_swraid_info_cache()
 					new_memb.member = BlockSpecial(members[i]);
 					new_memb.fstype = fstype;
 					new_memb.array = array;
-					new_memb.uuid = "";
-					new_memb.label = "";
 					new_memb.active = true;
 					swraid_info_cache.push_back(new_memb);
 				}
