@@ -1042,6 +1042,7 @@ void GParted_Core::populate_vgdevice_partitions(VGDevice& vg_device)
 
 	// LVs are listed in lvm's default order (vg_name, then lv_name), giving a
 	// stable ordering across refreshes; vg_device.lv_paths preserves it.
+	int first_thinpool = -1;
 	Sector running_pe = 0;
 	for (unsigned int i = 0; i < vg_device.lv_paths.size(); i++)
 	{
@@ -1055,6 +1056,9 @@ void GParted_Core::populate_vgdevice_partitions(VGDevice& vg_device)
 		// lvs without '-a' does not list anyway; checked here defensively).
 		if (segtype == 'V' || segtype == 'T' || segtype == 'e')
 			continue;
+
+		if (segtype == 't' && first_thinpool == -1)
+			first_thinpool = i;
 
 		Partition* partition_temp = make_lv_partition(vg_device, lv_path);
 
@@ -1086,21 +1090,14 @@ void GParted_Core::populate_vgdevice_partitions(VGDevice& vg_device)
 	// Attribute it to the first thin pool, which the spare exists to service,
 	// so the unallocated region added below equals the free extent count LVM
 	// reports rather than reading high by these hidden extents.
-	if (vg_device.allocated_pe > running_pe)
+	if (vg_device.allocated_pe > running_pe && first_thinpool >= 0)
 	{
 		Sector residual = vg_device.allocated_pe - running_pe;
-		for (unsigned int i = 0; i < vg_device.partitions.size(); i++)
+		vg_device.partitions[first_thinpool].sector_end += residual;
+		for (unsigned int i = first_thinpool + 1; i < vg_device.partitions.size(); i++)
 		{
-			if (vg_device.partitions[i].fstype != FS_LVM2_THINPOOL)
-				continue;
-			vg_device.partitions[i].sector_end += residual;
-			for (unsigned int j = i + 1; j < vg_device.partitions.size(); j++)
-			{
-				vg_device.partitions[j].sector_start += residual;
-				vg_device.partitions[j].sector_end   += residual;
-			}
-			running_pe += residual;
-			break;
+			vg_device.partitions[i].sector_start += residual;
+			vg_device.partitions[i].sector_end   += residual;
 		}
 	}
 
@@ -1125,18 +1122,17 @@ Partition* GParted_Core::make_lv_partition(const VGDevice& vg_device, const Glib
 	// disk device where the block special device was read but its content was
 	// not recognised, so report the separate [inactive] type.
 	FSType fstype = FS_INACTIVE;
-	if (is_thin_pool)
-	{
-		fstype = FS_LVM2_THINPOOL;
-	}
-	else if (active)
+	if (active)
 	{
 		// Detect the file system on the active Logical Volume.  This mirrors the
-		// path based portion of detect_filesystem(): (Q1) RAID member detection,
-		// (Q2) blkid via the shared fstype_from_fsname() mapping, then (Q4)
-		// GParted's internal signature scan.  The libparted query (Q3) used by
-		// detect_filesystem() applies only to partition table partitions.
-		if (SWRaid_Info::is_member(lv_path))
+		// path based portion of detect_filesystem(): (Q1) storage detection (RAID
+		// member extended here with LVM thin-pool), (Q2) blkid via the shared
+		// fstype_from_fsname() mapping, then (Q4) GParted's internal signature
+		// scan.  The libparted query (Q3) used by detect_filesystem() applies
+		// only to partition table partitions.
+		if (is_thin_pool)
+			fstype = FS_LVM2_THINPOOL;
+		else if (SWRaid_Info::is_member(lv_path))
 			fstype = SWRaid_Info::get_fstype(lv_path);
 		else if (DMRaid::is_member(lv_path))
 			fstype = FS_ATARAID;
