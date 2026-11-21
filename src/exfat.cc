@@ -32,6 +32,32 @@ namespace GParted
 {
 
 
+namespace  // unnamed
+{
+
+
+// Return string with optional "exfatprogs version[^\n]*\n" line removed.
+Glib::ustring remove_exfatprogs_version_string(const Glib::ustring& str)
+{
+	Glib::ustring ret = str;
+
+	Glib::ustring::size_type start = str.find("exfatprogs version");
+	if (start == Glib::ustring::npos)
+		return ret;
+
+	ret.resize(start);
+
+	Glib::ustring::size_type end = str.find('\n', start);
+	if (end != Glib::ustring::npos)
+		ret.append(str, end+1, Glib::ustring::npos);
+
+	return ret;
+}
+
+
+}  // unnamed namespace
+
+
 FS exfat::get_filesystem_support()
 {
 	FS fs( FS_EXFAT );
@@ -91,7 +117,9 @@ void exfat::set_used_sectors(Partition& partition)
 	Glib::ustring error;
 	Utils::execute_command("dump.exfat " + Glib::shell_quote(partition.get_path()), output, error, true);
 	// dump.exfat returns non-zero status for both success and failure.  Instead use
-	// non-empty stderr to identify failure.
+	// non-empty stderr, after stripping optional exfatprogs version string line, to
+	// identify failure.
+	error = remove_exfatprogs_version_string(error);
 	if (! error.empty())
 	{
 		if (! output.empty())
